@@ -519,8 +519,8 @@ const HOLD_KEYS = ["temp", "hum", "level", "level_pct", "dist_cm"];
 const SENSORS = [
   { key: "ph",        label: "pH",       unit: "",      band: [5.5, 6.5], scale: [5.0, 7.0], dec: 2, raw: ["po_mv"], zoom: true },
   { key: "ec",        label: "EC",       unit: "mS/cm", band: [1.2, 1.8], scale: [0.8, 2.2], dec: 2, raw: ["ec_mv"], zoom: true },
-  { key: "temp",      label: "Air Temperature", unit: "°C", band: [25, 36], scale: [20, 40], dec: 1, raw: [] },
-  { key: "hum",       label: "Humidity", unit: "%",     band: [50, 75],   scale: [30, 90],   dec: 1, raw: [] },
+  { key: "temp",      label: "Air Temperature", unit: "°C", band: [25, 36], scale: [20, 40], dec: 1, raw: [], zoom: true },
+  { key: "hum",       label: "Humidity", unit: "%",     band: [50, 75],   scale: [40, 85],   dec: 1, raw: [], zoom: true },
 ];
 const PUMPS = [
   { key: "pump_a",      name: "Sampling In",  role: "Runs with Sampling Out until EC/pH in target" },
