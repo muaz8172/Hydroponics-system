@@ -34,6 +34,7 @@
  * Serial commands (115200, line ending = Newline):
  *   EC   : enterec -> (1413 buffer) calec -> (12.88 buffer) calec -> exitec
  *   pH   : ph7 (pH 7 buffer) -> ph4 (pH 4 buffer), phreset
+ *          phset <mV> <pH> [slope] (that mV reads as that pH, no buffer), e.g. phset 3853 6.0 144
  *   Tank : tankempty (tank EMPTY) -> tankfull (tank at MAX level), tankreset
  *   Pump : pumpaon pumpaoff pumpbon pumpboff (manual), pumpauto (back to auto)
  *          sampleon sampleoff (sampling pump)
@@ -491,6 +492,22 @@ void handleCommand(char* cmd)
     Serial.printf("# pH4 saved: Po=%.0fmV  slope=%.1fmV/pH. pH calibration done\n", po, diff / 3.0);
     Serial.printf("# pH formula: pH = %.2f * V + %.2f\n", phSlope(), phOffset());
 
+  } else if (!strncmp(cmd, "PHSET ", 6)) {
+    // phset <mV> <pH> [slope mV/pH]: that Po reads as that pH. Slope kept from the
+    // current calibration unless given. No buffer needed, nothing is measured.
+    float mv, ph, slope = (phV4 - phV7) / 3.0;
+    int n = sscanf(cmd + 6, "%f %f %f", &mv, &ph, &slope);
+    if (n < 2 || mv < 1500 || mv > 4500 || ph < 3 || ph > 9 || slope < 84 || slope > 300) {
+      Serial.println("# phset rejected: use phset <mV 1500-4500> <pH 3-9> [slope 84-300 mV/pH]");
+      return;
+    }
+    phV7 = mv - (7.0 - ph) * slope;
+    phV4 = phV7 + 3.0 * slope;
+    savePhCal();
+    Serial.printf("# phset saved: %.0fmV = pH %.2f  V7=%.0fmV V4=%.0fmV slope=%.1fmV/pH\n",
+                  mv, ph, phV7, phV4, slope);
+    Serial.printf("# pH formula: pH = %.2f * V + %.2f\n", phSlope(), phOffset());
+
   } else if (!strcmp(cmd, "PHRESET")) {
     phV7 = PH_DEFAULT_V7; phV4 = PH_DEFAULT_V4;
     savePhCal();
@@ -614,7 +631,7 @@ void setup()
   printStatus();
   Serial.printf("# Start delay: sampling pump in %lu s, Pump A/B in %lu s\n",
                 SAMPLE_START_DELAY / 1000, PUMP_START_DELAY / 1000);
-  Serial.println("# Commands: enterec calec exitec | ph7 ph4 phreset | tankempty tankfull tankreset | pumpaon pumpaoff pumpbon pumpboff pumpauto | sampleon sampleoff | status | debug");
+  Serial.println("# Commands: enterec calec exitec | ph7 ph4 phset phreset | tankempty tankfull tankreset | pumpaon pumpaoff pumpbon pumpboff pumpauto | sampleon sampleoff | status | debug");
 }
 
 void loop()

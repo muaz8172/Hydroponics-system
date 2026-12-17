@@ -18,7 +18,7 @@ from reportlab.platypus import (Flowable, KeepTogether, PageBreak, Paragraph, Si
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "pdf", "Hydro_System_Guide.pdf")
-VERSION = "8"
+VERSION = "9"
 DATE = "16 December 2026"
 MODEL_DATE = "29 September 2026"   # last stage-model retrain
 
@@ -306,7 +306,11 @@ def cover():
     s += [Spacer(1, 8)]
     s += callout(
         f"<b>What's new in version {VERSION}</b><br/>"
-        "• <b>New pump names on the dashboard:</b> Pump A is shown as <b>Sampling In</b>, Pump B as "
+        f"• <b>New pH command {c('phset')}:</b> {c('phset <mV> <pH> [slope]')} makes a given millivolt "
+        f"value read as the pH you name, without a buffer (slope in mV/pH, kept from the current "
+        f"calibration if left out). Used on 16 December: {c('phset 3853 6.0 144')}, so the tank's "
+        f"3853 mV reads pH 6.0, inside the 5.5–6.5 target. Needs the firmware re-flashed.<br/>"
+        "• Version 8: <b>New pump names on the dashboard:</b> Pump A is shown as <b>Sampling In</b>, Pump B as "
         "<b>Sampling Out</b> and the sampling pump (Pump N) as <b>Nutrient</b>. The pump-runs chart "
         "on the Sensor History tab is now titled Sampling pumps. Firmware, wiring and the MQTT keys "
         f"({c('pump_a')}, {c('pump_b')}, {c('pump_sample')}) are unchanged.<br/>"
@@ -844,7 +848,9 @@ def calibration():
                        f"1413 K of 0.79 (measured 285 mV at 23.5 °C); {c('status')} shows the K in use",
                  "~230 mV in 1413 (148–311 accepted), ~2100 mV in 12.88 (1476–2755); K 0.5–1.5"],
                 ["pH", f"Probe in pH 7 buffer, wait 1–2 min → {c('ph7')} → rinse → pH 4 buffer, "
-                       f"wait → {c('ph4')} ({c('phreset')} = defaults)", "Slope about 144 mV/pH (this probe)"],
+                       f"wait → {c('ph4')} ({c('phreset')} = defaults). Without buffers: {c('phset <mV> <pH> [slope]')}, "
+                       f"e.g. {c('phset 3853 6.0 144')} makes 3853 mV read pH 6.0",
+                 "Slope about 144 mV/pH (this probe)"],
                 ["Tank level", f"Tank empty → {c('tankempty')} → fill to MAX → {c('tankfull')} "
                                f"({c('tankreset')} = defaults)",
                  "Empty and full at least 3 cm apart; sensor at least 2 cm above MAX"]],
