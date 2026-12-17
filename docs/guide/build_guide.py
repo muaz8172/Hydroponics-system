@@ -18,8 +18,8 @@ from reportlab.platypus import (Flowable, KeepTogether, PageBreak, Paragraph, Si
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "pdf", "Hydro_System_Guide.pdf")
-VERSION = "7"
-DATE = "15 October 2026"
+VERSION = "8"
+DATE = "16 December 2026"
 MODEL_DATE = "29 September 2026"   # last stage-model retrain
 
 FONTS = "/usr/share/fonts/truetype/dejavu"
@@ -306,7 +306,11 @@ def cover():
     s += [Spacer(1, 8)]
     s += callout(
         f"<b>What's new in version {VERSION}</b><br/>"
-        "• <b>Dashboard on the HDMI monitor:</b> the Pi now boots straight into the dashboard, "
+        "• <b>New pump names on the dashboard:</b> Pump A is shown as <b>Sampling In</b>, Pump B as "
+        "<b>Sampling Out</b> and the sampling pump (Pump N) as <b>Nutrient</b>. The pump-runs chart "
+        "on the Sensor History tab is now titled Sampling pumps. Firmware, wiring and the MQTT keys "
+        f"({c('pump_a')}, {c('pump_b')}, {c('pump_sample')}) are unchanged.<br/>"
+        "• Version 7: <b>Dashboard on the HDMI monitor:</b> the Pi now boots straight into the dashboard, "
         "full screen in Firefox kiosk mode, with no keyboard or mouse needed. The screen never "
         f"blanks or locks, and Firefox reopens by itself if it closes. Control it over SSH with "
         f"{c('hydro-kiosk reload|off|on')}. See section 5.5.<br/>"
