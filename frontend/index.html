@@ -521,7 +521,7 @@ const SENSORS = [
 const PUMPS = [
   { key: "pump_a",      name: "Sampling In",  role: "Runs with Sampling Out until EC/pH in target" },
   { key: "pump_b",      name: "Sampling Out", role: "Runs with Sampling In until EC/pH in target" },
-  { key: "pump_sample", name: "Nutrient",     role: "Runs with Sampling In/Out in auto; all off when EC/pH in target" },
+  { key: "pump_sample", name: "Nutrient",     role: "Runs with Sampling In/Out in auto; all off (Hold) once EC/pH on target" },
 ];
 const STAGES = {
   seedling:   { name: "Seedling",   size: "Small",  color: "var(--st-seed)" },
@@ -707,7 +707,8 @@ function onSensors(raw) {
     e.pill.className = "pill" + (on ? " on" : "");
     e.pill.textContent = on ? "ON" : "OFF";
   }
-  $("mode-val").textContent = d.pump_auto == null ? "—" : d.pump_auto ? "Auto" : "Manual";
+  $("mode-val").textContent = d.pump_auto == null ? "—" : !d.pump_auto ? "Manual"
+    : d.pump_hold ? "Hold · target reached" : "Auto";
   const tank = $("tank-status");
   if (d.level_low) { tank.textContent = "Tank low · pumps stopped"; tank.className = "foot bad"; }
   else if (d.level_pct == null) { tank.textContent = "Tank —"; tank.className = "foot"; }

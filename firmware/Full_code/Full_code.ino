@@ -14,7 +14,7 @@
  * Output (every 2 s, one line):
  *   {"temp":28.1,"hum":70.2,"ec":1.45,"ec_low":false,"ph":6.20,"level":9.8,
  *    "level_pct":72,"level_low":false,"ec_mv":237,"po_mv":2650,"dist_cm":10.2,
- *    "pump_a":true,"pump_b":true,"pump_auto":true,"pump_sample":true,"temp_ok":true}
+ *    "pump_a":true,"pump_b":true,"pump_auto":true,"pump_hold":false,"pump_sample":true,"temp_ok":true}
  *   temp_ok: air temperature inside TEMP_MIN-TEMP_MAX (25-36 C), null if the DHT22 gives no reading.
  *   Gap filling: temp/hum (DHT22 read every 4 s) and level/dist keep the last good value for
  *   HOLD_MS (20 s) and only then go null. Corrupt DHT22 jumps and ultrasonic ghost echoes
@@ -28,8 +28,12 @@
  *   A change needs PUMP_CONFIRM readings in a row. An EC reading that drops to 0 (ec_low) is
  *   replaced by the last good EC for EC_HOLD_MS. Auto mode at boot.
  *   Bad pH or EC reading -> OFF at once.
- *   Sampling pump (Nutrient on the dashboard): in auto it follows Pump A/B, so ALL pumps are OFF
- *   while EC and pH are on target. In manual it runs all the time. sampleoff / sampleon to stop/start.
+ *   Sampling pump (Nutrient on the dashboard): in auto it runs with Pump A/B. In manual it runs all
+ *   the time. sampleoff / sampleon to stop/start.
+ *   HOLD: once EC and pH read on target (PUMP_CONFIRM readings, taken while the sampling pump runs)
+ *   ALL pumps go OFF and stay OFF. No auto restart, because with the sampling pump off the pH probe
+ *   reads ~1 pH lower (pump current/ground), which would restart the pumps every few seconds.
+ *   pumpauto (or an ESP32 restart) starts a new check.
  *   Start delay: after every ESP32 boot (Pi reboot, bridge restart or USB replug) the sampling
  *   pump waits SAMPLE_START_DELAY and Pump A/B wait PUMP_START_DELAY before auto turns them on.
  *   Manual commands (pumpaon, pumpbon, sampleon) are not delayed.
@@ -126,6 +130,7 @@ bool  pumpBOn   = false;
 bool  sampleOn  = false;        // sampling pump relay state
 bool  sampleEnabled = true;     // sampling pump runs all the time unless sampleoff
 bool  tankStop  = false;        // true = tank low, pumps locked OFF
+bool  pumpHold  = false;        // true = target reached in auto, all pumps OFF until pumpauto
 uint8_t ecBootBytes[8];         // EC K bytes as read from flash at boot (FF = never saved), shown by status
 
 char    cmdBuf[32];
@@ -446,7 +451,16 @@ void updatePumps(float ecValue, float ph, bool levelLow)
     return;
   }
 
-  bool running = pumpAOn || pumpBOn;
+  if (pumpHold) {                                 // target reached: all OFF, no auto restart
+    agree = 0;
+    setPump(PUMP_A_PIN, pumpAOn, false);
+    setPump(PUMP_B_PIN, pumpBOn, false);
+    setPump(SAMPLE_PIN, sampleOn, false);
+    return;
+  }
+
+  // the sampling pump counts as running: readings are only trusted while it moves water
+  bool running = pumpAOn || pumpBOn || sampleOn;
   bool next    = running;
   if (isnan(ph) || (isnan(ec) && !ecLow)) {      // bad reading -> OFF at once
     next = false;
@@ -459,11 +473,16 @@ void updatePumps(float ecValue, float ph, bool levelLow)
     bool want  = running ? !(ecIn && phIn)       // running: stop once both are inside the target
                          : (ecOut || phOut);     // stopped: restart only when clearly outside
     if (want == running)               agree = 0;
-    else if (++agree >= PUMP_CONFIRM) { next = want; agree = 0; }
+    else if (++agree >= PUMP_CONFIRM) {
+      next = want; agree = 0;
+      if (running && !next) {                     // on target -> all OFF and hold
+        pumpHold = true;
+        Serial.println("# Target reached: all pumps OFF (HOLD). Send pumpauto to check again");
+      }
+    }
   }
   setPump(PUMP_A_PIN, pumpAOn, next);
   setPump(PUMP_B_PIN, pumpBOn, next);
-  // auto: the sampling pump follows Pump A/B, so all pumps are OFF while EC and pH are on target
   setPump(SAMPLE_PIN, sampleOn, sampleEnabled && next);
 }
 
@@ -488,7 +507,7 @@ void printStatus()
   Serial.printf("# Tank empty=%.1fcm  full=%.1fcm%s\n",
                 tankEmptyDist, tankFullDist, tankCalibrated ? "" : "  (NOT calibrated)");
   Serial.printf("# Pump %s  A=%s B=%s  stop at target EC %.2f-%.2f and pH %.2f-%.2f\n",
-                pumpAuto ? "AUTO" : "MANUAL", pumpAOn ? "ON" : "OFF", pumpBOn ? "ON" : "OFF",
+                !pumpAuto ? "MANUAL" : pumpHold ? "AUTO HOLD (target reached)" : "AUTO", pumpAOn ? "ON" : "OFF", pumpBOn ? "ON" : "OFF",
                 EC_MIN, EC_MAX, PH_MIN, PH_MAX);
   Serial.printf("# Air temp target %.1f-%.1f C\n", TEMP_MIN, TEMP_MAX);
   Serial.printf("# Sampling pump %s%s\n", sampleOn ? "ON" : "OFF",
@@ -577,6 +596,7 @@ void handleCommand(char* cmd)
   } else if (!strcmp(cmd, "PUMPAON") || !strcmp(cmd, "PUMPAOFF") ||
              !strcmp(cmd, "PUMPBON") || !strcmp(cmd, "PUMPBOFF")) {
     pumpAuto = false;
+    pumpHold = false;
     bool on = !strcmp(cmd + 5, "ON");
     if (on && tankStop) {
       Serial.println("# Pump blocked: tank LOW. Refill first");
@@ -597,7 +617,10 @@ void handleCommand(char* cmd)
 
   } else if (!strcmp(cmd, "PUMPAUTO")) {
     pumpAuto = true;
-    Serial.println("# Pump AUTO mode");
+    pumpHold = false;
+    // new check: run the sampling pump so the readings are valid (taken with water moving)
+    if (sampleEnabled && !tankStop) setPump(SAMPLE_PIN, sampleOn, true);
+    Serial.println("# Pump AUTO mode: checking EC/pH");
 
   } else if (!strcmp(cmd, "STATUS")) {
     printStatus();
@@ -714,6 +737,7 @@ void loop()
     Serial.print(",\"pump_a\":");    Serial.print(pumpAOn  ? "true" : "false");
     Serial.print(",\"pump_b\":");    Serial.print(pumpBOn  ? "true" : "false");
     Serial.print(",\"pump_auto\":"); Serial.print(pumpAuto ? "true" : "false");
+    Serial.print(",\"pump_hold\":"); Serial.print(pumpHold ? "true" : "false");
     Serial.print(",\"pump_sample\":"); Serial.print(sampleOn ? "true" : "false");
     Serial.print(",\"temp_ok\":");
     if (isnan(temp)) Serial.print("null");
