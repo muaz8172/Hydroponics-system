@@ -27,7 +27,7 @@
     --bad: #9f2f2d;    --bad-bg: #fdebec;
     --cold: #2b5c94;   --cold-bg: #e7eff9;
     --active: #1f6c9f; --active-bg: #e1f3fe;
-    --band: #c9d8c6;
+    --band: #8cc286;
     --st-seed: #d6e8bd;
     --st-veg: #8fbf5c;
     --st-mat: #3f6a22;
@@ -178,6 +178,10 @@
   .value.word { font: 26px/1 var(--serif); letter-spacing: -0.02em; }
   .meter { position: relative; height: 3px; border-radius: 2px; background: var(--line); }
   .meter .band { position: absolute; top: 0; bottom: 0; background: var(--band); }
+  .tile.zoom .meter { height: 5px; border-radius: 3px; }
+  .tile.zoom .meter .mark { top: -4px; height: 13px; }
+  .range { position: relative; height: 12px; margin-top: -4px; font: 10.5px/1 var(--sans); color: var(--good); font-variant-numeric: tabular-nums; }
+  .range span { position: absolute; top: 0; transform: translateX(-50%); }
   .meter .mark { position: absolute; top: -4px; width: 2px; height: 11px; background: var(--ink); transform: translateX(-50%); }
   .meter .mark.warn { background: var(--warn); }
   .meter .mark.bad { background: var(--bad); }
@@ -513,8 +517,8 @@ const HOLD_KEYS = ["temp", "hum", "level", "level_pct", "dist_cm"];
 
 // Target bands (must match EC_MIN/EC_MAX/PH_MIN/PH_MAX/TEMP_MIN/TEMP_MAX in firmware/Full_code/Full_code.ino)
 const SENSORS = [
-  { key: "ph",        label: "pH",       unit: "",      band: [5.5, 6.5], scale: [4.5, 7.5], dec: 2, raw: ["po_mv"] },
-  { key: "ec",        label: "EC",       unit: "mS/cm", band: [1.2, 1.8], scale: [0.6, 2.4], dec: 2, raw: ["ec_mv"] },
+  { key: "ph",        label: "pH",       unit: "",      band: [5.5, 6.5], scale: [5.0, 7.0], dec: 2, raw: ["po_mv"], zoom: true },
+  { key: "ec",        label: "EC",       unit: "mS/cm", band: [1.2, 1.8], scale: [0.8, 2.2], dec: 2, raw: ["ec_mv"], zoom: true },
   { key: "temp",      label: "Air Temperature", unit: "°C", band: [25, 36], scale: [20, 40], dec: 1, raw: [] },
   { key: "hum",       label: "Humidity", unit: "%",     band: [50, 75],   scale: [30, 90],   dec: 1, raw: [] },
 ];
@@ -578,7 +582,7 @@ $("tabs").addEventListener("keydown", (e) => {
 // Clicking a tile opens Sensor History. Water level is shown by the tank card instead of a tile.
 const tileEls = {};
 for (const s of SENSORS) {
-  const t = el("button", "card tile");
+  const t = el("button", "card tile" + (s.zoom ? " zoom" : ""));
   t.type = "button";
   t.innerHTML = `
     <span class="top"><span>${s.label}</span><span class="flag"><i class="dot"></i></span></span>
@@ -590,6 +594,12 @@ for (const s of SENSORS) {
   const band = t.querySelector(".band");
   band.style.left = pct(s.band[0]) + "%";
   band.style.width = (pct(s.band[1]) - pct(s.band[0])) + "%";
+  if (s.zoom) {                                   // target numbers under the green band
+    const r = el("span", "range");
+    r.setAttribute("aria-hidden", "true");
+    r.innerHTML = s.band.map((v) => `<span style="left:${pct(v)}%">${v}</span>`).join("");
+    t.appendChild(r);
+  }
   tileEls[s.key] = { root: t, value: t.querySelector(".value"), mark: t.querySelector(".mark"), flag: t.querySelector(".flag"), pct, s };
   t.title = `${s.label} · target ${s.band[0]}–${s.band[1]} ${s.unit}`.trim();
   $("tiles").appendChild(t);
