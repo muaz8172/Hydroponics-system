@@ -52,12 +52,10 @@
  * calibration() corrupted the ESP32 flash lock, see the EC section.
  */
 
-#include <DHT.h>
 #include <EEPROM.h>
 
 // ---------- Pins ----------
 #define DHT_PIN        4        // D4
-#define DHT_TYPE       DHT22
 #define EC_PIN         32       // D32 (ADC1)
 #define PH_PIN         33       // D33 (ADC1)
 #define TRIG_PIN       16       // D16
@@ -108,7 +106,6 @@
 #define TANK_ADDR_EMPTY  0x1C   // tank: bytes 28-35
 #define TANK_ADDR_FULL   0x20
 
-DHT dht(DHT_PIN, DHT_TYPE);
 
 float waterTemp    = 25.0;      // fixed until a DS18B20 is added
 float lastAirTemp  = 25.0;      // from DHT22, used for sound speed
@@ -320,6 +317,46 @@ float readDistanceCm(float airTemp)
   return d[n / 2];
 }
 
+// DHT22 read with hard timeouts: interrupts are off for at most ~8 ms. The Adafruit DHT library
+// waited up to ~240 ms per pulse with interrupts off (ESP32 core 3.x), so a DHT22 that did not
+// answer tripped the interrupt watchdog ("Interrupt wdt timeout on CPU1") and reset the ESP32.
+static portMUX_TYPE dhtMux = portMUX_INITIALIZER_UNLOCKED;
+
+static int32_t dhtWait(int level, uint32_t timeoutUs)  // us until the pin leaves `level`, -1 = timeout
+{
+  uint32_t start = micros();
+  while (digitalRead(DHT_PIN) == level)
+    if (micros() - start > timeoutUs) return -1;
+  return micros() - start;
+}
+
+bool dhtRead22(float &t, float &h)
+{
+  uint8_t d[5] = {0, 0, 0, 0, 0};
+  pinMode(DHT_PIN, OUTPUT);
+  digitalWrite(DHT_PIN, LOW);
+  delayMicroseconds(1100);                       // start signal: > 1 ms low
+  pinMode(DHT_PIN, INPUT_PULLUP);
+
+  bool ok = true;
+  portENTER_CRITICAL(&dhtMux);
+  // response: line pulled up ~20-40 us, then sensor LOW 80 us, HIGH 80 us
+  if (dhtWait(HIGH, 100) < 0 || dhtWait(LOW, 100) < 0 || dhtWait(HIGH, 100) < 0) ok = false;
+  for (int i = 0; ok && i < 40; i++) {           // each bit: LOW 50 us, then HIGH 26-28 us (0) or 70 us (1)
+    if (dhtWait(LOW, 100) < 0) { ok = false; break; }
+    int32_t hi = dhtWait(HIGH, 100);
+    if (hi < 0) { ok = false; break; }
+    d[i / 8] = (d[i / 8] << 1) | (hi > 40 ? 1 : 0);
+  }
+  portEXIT_CRITICAL(&dhtMux);
+
+  if (!ok || d[4] != (uint8_t)(d[0] + d[1] + d[2] + d[3])) return false;
+  h = ((d[0] << 8) | d[1]) * 0.1;
+  t = (((d[2] & 0x7F) << 8) | d[3]) * 0.1;
+  if (d[2] & 0x80) t = -t;
+  return true;
+}
+
 // DHT22 with gap filling: reads every DHT_INTERVAL, rejects NaN and implausible jumps,
 // and returns the last good value for up to HOLD_MS (then NaN).
 void readDht(float &temp, float &hum)
@@ -332,8 +369,8 @@ void readDht(float &temp, float &hum)
   if (first || millis() - readAt >= DHT_INTERVAL) {
     first = false;
     readAt = millis();
-    float h = dht.readHumidity();
-    float t = dht.readTemperature();
+    float h = NAN, t = NAN;
+    dhtRead22(t, h);
     bool ok = !isnan(t) && !isnan(h) && t > -10 && t < 60 && h >= 0 && h <= 100;
     if (ok && !isnan(goodT) && millis() - goodAt < HOLD_MS &&
         (fabs(t - goodT) > DHT_MAX_JUMP_T || fabs(h - goodH) > DHT_MAX_JUMP_H) && ++rejects < 3) {
@@ -683,7 +720,7 @@ void setup()
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   digitalWrite(TRIG_PIN, LOW);
-  dht.begin();
+  pinMode(DHT_PIN, INPUT_PULLUP);
   for (int i = 0; i < 8; i++) ecBootBytes[i] = EEPROM.read(EC_KADDR + i);   // raw, for status
   loadEcCal();
   loadPhCal();
