@@ -665,22 +665,16 @@ function holdGaps(d) {
   }
   return [out, held];
 }
-// pH is only correct while the Nutrient (sampling) pump runs and has settled (firmware ph_valid);
-// with it off the probe reads ~1 pH low. Then the tile shows the last valid pH, greyed.
-let lastValidPh = null;
 function onSensors(raw) {
   lastSensorAt = Date.now();
   cal.onReading(raw);
   onLiveReading(raw);
   const [d, held] = holdGaps(raw);
-  const phPaused = raw.ph_valid === false;
-  if (raw.ph_valid === true && raw.ph != null) lastValidPh = { v: raw.ph, at: new Date() };
-  if (phPaused) d.ph = lastValidPh ? lastValidPh.v : null;
   for (const s of SENSORS) {
     const t = tileEls[s.key];
     const v = d[s.key];
     t.root.classList.remove("stale");
-    t.root.classList.toggle("held", s.key in held || (s.key === "ph" && phPaused));
+    t.root.classList.toggle("held", s.key in held);
     $("tank").classList.remove("stale");
     $("tank").classList.toggle("held", "level_pct" in held);
     if (v == null || Number.isNaN(v)) {
@@ -711,12 +705,6 @@ function onSensors(raw) {
     }
     const raw = s.raw.filter((k) => d[k] != null).map((k) => `${k} ${d[k]}`).join(" · ");
     if (s.key in held) t.status = `Last reading ${held[s.key]} s ago`;
-    if (s.key === "ph" && phPaused) {
-      if (!lastValidPh) setFlag(t, "", "Paused", "");
-      t.status = lastValidPh
-        ? `Nutrient pump off · last valid pH at ${lastValidPh.at.toTimeString().slice(0, 5)} (re-checked every 5 min)`
-        : "Nutrient pump off · pH shown at the next check (every 5 min)";
-    }
     t.root.title = [`${s.label}: ${t.status}`, `target ${s.band[0]}–${s.band[1]} ${s.unit}`.trim(), raw].filter(Boolean).join("\n");
   }
 
@@ -1069,7 +1057,6 @@ function liveValue(d, k) {
   if (v == null || Number.isNaN(Number(v))) return null;
   if (k === "ec" && d.ec_low) return null;
   if (k === "ph" && !(v >= 0 && v <= 14)) return null;
-  if (k === "ph" && d.ph_valid === false) return null;   // Nutrient pump off: reads ~1 pH low
   return Number(v);
 }
 function liveAppend(h, d, ts) {
