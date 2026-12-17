@@ -315,6 +315,8 @@ def cover():
         "EC/pH are clearly outside the target (0.05 mS/cm / 0.1 pH margin) and after 3 readings in a "
         "row. In a simulation with logged noise, switching on target fell from about 340 to 0 per hour. "
         "Needs the firmware re-flashed.<br/>"
+        "• <b>All pumps off on target:</b> in auto the Nutrient (sampling) pump now stops together with "
+        "Sampling In/Out once EC and pH are both on target, and starts again with them.<br/>"
         "• Version 8: <b>New pump names on the dashboard:</b> Pump A is shown as <b>Sampling In</b>, Pump B as "
         "<b>Sampling Out</b> and the sampling pump (Pump N) as <b>Nutrient</b>. The pump-runs chart "
         "on the Sensor History tab is now titled Sampling pumps. Firmware, wiring and the MQTT keys "
@@ -475,8 +477,9 @@ def how_it_works():
         f"(6 s), so noise at the edge cannot click the relays. A single {c('ec_low')} drop to 0 is "
         "replaced by the last good EC for 20 s; only a longer drop counts as under target. A bad pH or "
         "EC reading turns them off at once.",
-        f"<b>Sampling pump</b> (relay 2 IN1): runs all the time to move water past the sensors. It "
-        f"is not affected by EC/pH. {c('sampleoff')} stops it (e.g. for maintenance), "
+        f"<b>Sampling pump</b> (relay 2 IN1, Nutrient on the dashboard): in auto it follows Pump A/B, "
+        f"so all three pumps are OFF while EC and pH are on target. In manual mode it runs all the time. "
+        f"{c('sampleoff')} stops it (e.g. for maintenance), "
         f"{c('sampleon')} starts it again.",
         "<b>Tank-low protection</b>: when the tank is below 20 % (after tank calibration) all three "
         "pumps, on both relays, are forced OFF, in auto and manual, so they never run dry. "

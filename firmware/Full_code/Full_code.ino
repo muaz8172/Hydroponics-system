@@ -28,7 +28,8 @@
  *   A change needs PUMP_CONFIRM readings in a row. An EC reading that drops to 0 (ec_low) is
  *   replaced by the last good EC for EC_HOLD_MS. Auto mode at boot.
  *   Bad pH or EC reading -> OFF at once.
- *   Sampling pump: runs all the time. sampleoff / sampleon to stop/start.
+ *   Sampling pump (Nutrient on the dashboard): in auto it follows Pump A/B, so ALL pumps are OFF
+ *   while EC and pH are on target. In manual it runs all the time. sampleoff / sampleon to stop/start.
  *   Start delay: after every ESP32 boot (Pi reboot, bridge restart or USB replug) the sampling
  *   pump waits SAMPLE_START_DELAY and Pump A/B wait PUMP_START_DELAY before auto turns them on.
  *   Manual commands (pumpaon, pumpbon, sampleon) are not delayed.
@@ -438,10 +439,12 @@ void updatePumps(float ecValue, float ph, bool levelLow)
     Serial.println("# Pump A/B start delay over");
   }
 
-  if (sampleWaited) setPump(SAMPLE_PIN, sampleOn, sampleEnabled);  // always on unless sampleoff
-
   static uint8_t agree = 0;                       // readings in a row that want a change
-  if (!pumpAuto || !pumpWaited) { agree = 0; return; }
+  if (!pumpAuto || !pumpWaited) {                 // manual / start delay: sampling pump always on
+    agree = 0;
+    if (sampleWaited) setPump(SAMPLE_PIN, sampleOn, sampleEnabled);
+    return;
+  }
 
   bool running = pumpAOn || pumpBOn;
   bool next    = running;
@@ -460,6 +463,8 @@ void updatePumps(float ecValue, float ph, bool levelLow)
   }
   setPump(PUMP_A_PIN, pumpAOn, next);
   setPump(PUMP_B_PIN, pumpBOn, next);
+  // auto: the sampling pump follows Pump A/B, so all pumps are OFF while EC and pH are on target
+  setPump(SAMPLE_PIN, sampleOn, sampleEnabled && next);
 }
 
 // ================= Status / commands =================

@@ -239,13 +239,13 @@ function label(svg, x, y, s, color = "#787774", size = 9.6, anchor = "middle", w
     arrow(s, [[cx, 370], [cx, 400]], "#55595c", "yes", cx + 16, 390);
     diamond(s, cx, 452, 236, 104, ["EC 1.2–1.8 mS/cm", "AND pH 5.5–6.5?", "(ec_low counts as under)"]);
     arrow(s, [[cx - 118, 452], [8, 452], [8, 520]], "#55595c", "yes", 30, 444);
-    box(s, 4, 520, 130, 56, ["Pump A + B OFF", "target reached"], "off");
+    box(s, 4, 520, 130, 56, ["All pumps OFF", "target reached"], "off");
     arrow(s, [[cx, 504], [cx + 60, 504], [cx + 120, 504], [cx + 120, 520]], "#55595c", "no", cx + 100, 498);
     box(s, 196, 520, 130, 56, ["Pump A + B ON", "dose until in target"], "on");
     box(s, 30, 612, 270, 92, [], "plain");
     label(s, 165, 634, "Sampling pump", "#111", 11, "middle", 700);
-    label(s, 165, 652, "starts 30 s after boot, then always on", "#55595c", 9.6);
-    label(s, 165, 668, "stops only when the tank is low", "#55595c", 9.6);
+    label(s, 165, 652, "starts 30 s after boot, then follows A + B", "#55595c", 9.6);
+    label(s, 165, 668, "(off on target), also stops when the tank is low", "#55595c", 9.6);
     label(s, 165, 684, "or on the sampleoff command", "#55595c", 9.6);
   })();
   </script>

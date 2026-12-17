@@ -521,7 +521,7 @@ const SENSORS = [
 const PUMPS = [
   { key: "pump_a",      name: "Sampling In",  role: "Runs with Sampling Out until EC/pH in target" },
   { key: "pump_b",      name: "Sampling Out", role: "Runs with Sampling In until EC/pH in target" },
-  { key: "pump_sample", name: "Nutrient",     role: "Always on" },
+  { key: "pump_sample", name: "Nutrient",     role: "Runs with Sampling In/Out in auto; all off when EC/pH in target" },
 ];
 const STAGES = {
   seedling:   { name: "Seedling",   size: "Small",  color: "var(--st-seed)" },
@@ -597,7 +597,7 @@ for (const s of SENSORS) {
 // last tile, two columns wide: pump mode + tank
 const modeCard = el("div", "card tile wide");
 modeCard.style.cursor = "default";
-modeCard.title = "Sampling In + Out stop at EC 1.2–1.8 · pH 5.5–6.5";
+modeCard.title = "All pumps stop at EC 1.2–1.8 · pH 5.5–6.5";
 modeCard.innerHTML = `<span class="top"><span>Pump mode</span></span>
   <span class="value word" id="mode-val">—</span>
   <span class="foot" id="tank-status">Tank —</span>`;
