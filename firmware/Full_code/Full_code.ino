@@ -23,9 +23,8 @@
  * Lines starting with '#' or '>>>' are messages, not data.
  *
  * Pumps (auto): Pump A + Pump B run until EC AND pH both reach the target
- *   (EC 1.2-1.8 mS/cm and pH 5.5-6.5), then stop. They start again only when EC or pH is
- *   clearly outside the target (by EC_HYST / PH_HYST), so noise at the edge can't click them.
- *   A change needs PUMP_CONFIRM readings in a row. An EC reading that drops to 0 (ec_low) is
+ *   (EC 1.2-1.8 mS/cm and pH 5.5-6.5), then ALL pumps stop and HOLD (see below).
+ *   Starting and stopping each need PUMP_CONFIRM readings in a row. An EC reading that drops to 0 (ec_low) is
  *   replaced by the last good EC for EC_HOLD_MS. Auto mode at boot.
  *   Bad pH or EC reading -> OFF at once.
  *   Sampling pump (Nutrient on the dashboard): in auto it runs with Pump A/B. In manual it runs all
@@ -74,9 +73,6 @@
 #define EC_MAX         1.8      // mS/cm
 #define PH_MIN         5.5
 #define PH_MAX         6.5
-// Restart margin (hysteresis): once stopped, restart only below MIN - HYST or above MAX + HYST
-#define EC_HYST        0.05     // mS/cm
-#define PH_HYST        0.10
 #define PUMP_CONFIRM   3        // readings in a row (2 s each) before Pump A/B switch
 #define EC_HOLD_MS     20000UL  // an ec_low dropout uses the last good EC this long
 // Air temperature target (DHT22), reported as temp_ok; no pump or relay acts on it
@@ -459,31 +455,40 @@ void updatePumps(float ecValue, float ph, bool levelLow)
     return;
   }
 
-  // the sampling pump counts as running: readings are only trusted while it moves water
-  bool running = pumpAOn || pumpBOn || sampleOn;
-  bool next    = running;
-  if (isnan(ph) || (isnan(ec) && !ecLow)) {      // bad reading -> OFF at once
-    next = false;
-    agree = 0;
-  } else {
-    bool ecIn  = !ecLow && ec >= EC_MIN && ec <= EC_MAX;
-    bool phIn  = ph >= PH_MIN && ph <= PH_MAX;
-    bool ecOut = ecLow || ec < EC_MIN - EC_HYST || ec > EC_MAX + EC_HYST;
-    bool phOut = ph < PH_MIN - PH_HYST || ph > PH_MAX + PH_HYST;
-    bool want  = running ? !(ecIn && phIn)       // running: stop once both are inside the target
-                         : (ecOut || phOut);     // stopped: restart only when clearly outside
-    if (want == running)               agree = 0;
-    else if (++agree >= PUMP_CONFIRM) {
-      next = want; agree = 0;
-      if (running && !next) {                     // on target -> all OFF and hold
-        pumpHold = true;
-        Serial.println("# Target reached: all pumps OFF (HOLD). Send pumpauto to check again");
-      }
-    }
+  // Not in HOLD: the sampling pump runs so the readings are valid (taken with water moving).
+  // Pump A/B start when EC or pH is off target and run until both are on target; then ALL
+  // pumps go OFF and HOLD. Each step needs PUMP_CONFIRM readings in a row.
+  static uint8_t agreeOff = 0;                    // readings in a row that are off target
+  bool ab = pumpAOn || pumpBOn;
+  if (!sampleOn && sampleEnabled) {               // sampling pump just started: no valid reading yet
+    agree = agreeOff = 0;                         // (after sampleoff it is judged without it)
+    setPump(SAMPLE_PIN, sampleOn, true);
+    return;
   }
-  setPump(PUMP_A_PIN, pumpAOn, next);
-  setPump(PUMP_B_PIN, pumpBOn, next);
-  setPump(SAMPLE_PIN, sampleOn, sampleEnabled && next);
+  if (isnan(ph) || (isnan(ec) && !ecLow)) {      // bad reading -> Pump A/B OFF at once
+    agree = agreeOff = 0;
+    setPump(PUMP_A_PIN, pumpAOn, false);
+    setPump(PUMP_B_PIN, pumpBOn, false);
+    return;
+  }
+  bool onTarget = !ecLow && ec >= EC_MIN && ec <= EC_MAX && ph >= PH_MIN && ph <= PH_MAX;
+  if (onTarget) {
+    agreeOff = 0;
+    if (++agree >= PUMP_CONFIRM) {                // on target -> all OFF and hold
+      agree = 0;
+      pumpHold = true;
+      Serial.println("# Target reached: all pumps OFF (HOLD). Send pumpauto to check again");
+      setPump(PUMP_A_PIN, pumpAOn, false);
+      setPump(PUMP_B_PIN, pumpBOn, false);
+      setPump(SAMPLE_PIN, sampleOn, false);
+    }
+    return;                                       // until confirmed, A/B keep their state
+  }
+  agree = 0;
+  if (!ab && ++agreeOff >= PUMP_CONFIRM) ab = true;   // off target -> start Pump A/B
+  if (ab) agreeOff = 0;
+  setPump(PUMP_A_PIN, pumpAOn, ab);
+  setPump(PUMP_B_PIN, pumpBOn, ab);
 }
 
 // ================= Status / commands =================

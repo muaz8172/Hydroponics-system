@@ -311,9 +311,8 @@ def cover():
         f"calibration if left out). Used on 16 December: {c('phset 3810 6.0 144')}, so the tank's "
         f"3810 mV reads pH 6.0, the center of the 5.5–6.5 target. Needs the firmware re-flashed.<br/>"
         "• <b>Steadier EC/pH pump control:</b> Pump A/B no longer switch on for 2 s each time EC "
-        "drops to 0 for one reading (10–16 % of readings near 1.2–1.4 mS/cm). They restart only when "
-        "EC/pH are clearly outside the target (0.05 mS/cm / 0.1 pH margin) and after 3 readings in a "
-        "row. In a simulation with logged noise, switching on target fell from about 340 to 0 per hour. "
+        "drops to 0 for one reading (10–16 % of readings near 1.2–1.4 mS/cm), and every start or stop "
+        "needs 3 readings in a row. In a simulation with logged noise, switching on target fell from about 340 to 0 per hour. "
         "Needs the firmware re-flashed.<br/>"
         "• <b>All pumps off on target (HOLD):</b> in auto, once EC and pH read on target (3 readings, "
         "taken while the Nutrient pump runs) all three pumps go off and stay off; the dashboard mode "
@@ -475,11 +474,11 @@ def how_it_works():
             "and pH 5.5–6.5.")]
     s += bullets([
         "<b>Auto mode</b> (on at boot): Pump A and Pump B (relay 1) run together while EC or pH is "
-        "outside the target, and stop when both are inside. They start again only when EC is more than "
-        "0.05 mS/cm or pH more than 0.1 outside the target, and every change needs 3 readings in a row "
-        f"(6 s), so noise at the edge cannot click the relays. A single {c('ec_low')} drop to 0 is "
+        "outside the target. When both are inside, all three pumps go OFF and HOLD (no automatic "
+        f"restart) until {c('pumpauto')} or an ESP32 restart starts a new check. Starting and stopping "
+        f"each need 3 readings in a row (6 s), taken while the Nutrient pump runs. A single {c('ec_low')} drop to 0 is "
         "replaced by the last good EC for 20 s; only a longer drop counts as under target. A bad pH or "
-        "EC reading turns them off at once.",
+        "EC reading turns Pump A/B off at once.",
         f"<b>Sampling pump</b> (relay 2 IN1, Nutrient on the dashboard): in auto it runs with Pump A/B "
         f"and all three go OFF and HOLD once EC and pH are on target, until {c('pumpauto')}. In manual "
         f"mode it runs all the time. "
