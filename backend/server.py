@@ -110,6 +110,8 @@ def history(q):
                 v = None                                  # below the sensor floor, not a real value
             if s == "ph" and v is not None and not 0 <= v <= 14:
                 v = None                                  # outside the pH scale: probe fault, not a reading
+            if s == "ph" and r.get("ph_valid") == "0":
+                v = None                                  # Nutrient pump off: probe reads ~1 pH low
             if v is not None:
                 sums[s][i] += v
                 cnts[s][i] += 1
