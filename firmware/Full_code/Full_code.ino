@@ -23,8 +23,11 @@
  * Lines starting with '#' or '>>>' are messages, not data.
  *
  * Pumps (auto): Pump A + Pump B run until EC AND pH both reach the target
- *   (EC 1.2-1.8 mS/cm and pH 5.5-6.5), then stop. They start again when
- *   either one goes lower or higher than the target. Auto mode at boot. Bad pH reading -> OFF.
+ *   (EC 1.2-1.8 mS/cm and pH 5.5-6.5), then stop. They start again only when EC or pH is
+ *   clearly outside the target (by EC_HYST / PH_HYST), so noise at the edge can't click them.
+ *   A change needs PUMP_CONFIRM readings in a row. An EC reading that drops to 0 (ec_low) is
+ *   replaced by the last good EC for EC_HOLD_MS. Auto mode at boot.
+ *   Bad pH or EC reading -> OFF at once.
  *   Sampling pump: runs all the time. sampleoff / sampleon to stop/start.
  *   Start delay: after every ESP32 boot (Pi reboot, bridge restart or USB replug) the sampling
  *   pump waits SAMPLE_START_DELAY and Pump A/B wait PUMP_START_DELAY before auto turns them on.
@@ -66,6 +69,11 @@
 #define EC_MAX         1.8      // mS/cm
 #define PH_MIN         5.5
 #define PH_MAX         6.5
+// Restart margin (hysteresis): once stopped, restart only below MIN - HYST or above MAX + HYST
+#define EC_HYST        0.05     // mS/cm
+#define PH_HYST        0.10
+#define PUMP_CONFIRM   3        // readings in a row (2 s each) before Pump A/B switch
+#define EC_HOLD_MS     20000UL  // an ec_low dropout uses the last good EC this long
 // Air temperature target (DHT22), reported as temp_ok; no pump or relay acts on it
 #define TEMP_MIN       25.0     // C
 #define TEMP_MAX       36.0     // C
@@ -397,6 +405,15 @@ void setPump(uint8_t pin, bool &state, bool on)
 
 void updatePumps(float ecValue, float ph, bool levelLow)
 {
+  // last good EC: one reading that drops to 0 (ec_low, ~10-16 % of readings at 1.2-1.4 mS/cm)
+  // must not count as "EC too low". Only a dropout longer than EC_HOLD_MS means EC really is low.
+  static float lastGoodEc = NAN;
+  static unsigned long lastGoodEcMs = 0;
+  if (!ecBelowRange && !isnan(ecValue)) { lastGoodEc = ecValue; lastGoodEcMs = millis(); }
+  bool  ecFresh = !isnan(lastGoodEc) && millis() - lastGoodEcMs <= EC_HOLD_MS;
+  float ec      = ecFresh ? lastGoodEc : NAN;
+  bool  ecLow   = !ecFresh && ecBelowRange;        // below the ADC floor for longer than the hold
+
   // dry-run protection: overrides auto AND manual (only once tank is calibrated)
   bool stop = tankCalibrated && levelLow;
   if (stop != tankStop) {
@@ -423,13 +440,26 @@ void updatePumps(float ecValue, float ph, bool levelLow)
 
   if (sampleWaited) setPump(SAMPLE_PIN, sampleOn, sampleEnabled);  // always on unless sampleoff
 
-  if (!pumpAuto || !pumpWaited) return;
-  // ec_low means EC is below the ADC floor -> definitely under target, keep running
-  bool ecOk = !ecBelowRange && !isnan(ecValue) && ecValue >= EC_MIN && ecValue <= EC_MAX;
-  bool phOk = ph >= PH_MIN && ph <= PH_MAX;
-  bool run  = !isnan(ph) && !(ecOk && phOk);    // stop once both reach target
-  setPump(PUMP_A_PIN, pumpAOn, run);
-  setPump(PUMP_B_PIN, pumpBOn, run);
+  static uint8_t agree = 0;                       // readings in a row that want a change
+  if (!pumpAuto || !pumpWaited) { agree = 0; return; }
+
+  bool running = pumpAOn || pumpBOn;
+  bool next    = running;
+  if (isnan(ph) || (isnan(ec) && !ecLow)) {      // bad reading -> OFF at once
+    next = false;
+    agree = 0;
+  } else {
+    bool ecIn  = !ecLow && ec >= EC_MIN && ec <= EC_MAX;
+    bool phIn  = ph >= PH_MIN && ph <= PH_MAX;
+    bool ecOut = ecLow || ec < EC_MIN - EC_HYST || ec > EC_MAX + EC_HYST;
+    bool phOut = ph < PH_MIN - PH_HYST || ph > PH_MAX + PH_HYST;
+    bool want  = running ? !(ecIn && phIn)       // running: stop once both are inside the target
+                         : (ecOut || phOut);     // stopped: restart only when clearly outside
+    if (want == running)               agree = 0;
+    else if (++agree >= PUMP_CONFIRM) { next = want; agree = 0; }
+  }
+  setPump(PUMP_A_PIN, pumpAOn, next);
+  setPump(PUMP_B_PIN, pumpBOn, next);
 }
 
 // ================= Status / commands =================

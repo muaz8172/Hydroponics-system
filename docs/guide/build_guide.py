@@ -310,6 +310,11 @@ def cover():
         f"value read as the pH you name, without a buffer (slope in mV/pH, kept from the current "
         f"calibration if left out). Used on 16 December: {c('phset 3853 6.0 144')}, so the tank's "
         f"3853 mV reads pH 6.0, inside the 5.5–6.5 target. Needs the firmware re-flashed.<br/>"
+        "• <b>Steadier EC/pH pump control:</b> Pump A/B no longer switch on for 2 s each time EC "
+        "drops to 0 for one reading (10–16 % of readings near 1.2–1.4 mS/cm). They restart only when "
+        "EC/pH are clearly outside the target (0.05 mS/cm / 0.1 pH margin) and after 3 readings in a "
+        "row. In a simulation with logged noise, switching on target fell from about 340 to 0 per hour. "
+        "Needs the firmware re-flashed.<br/>"
         "• Version 8: <b>New pump names on the dashboard:</b> Pump A is shown as <b>Sampling In</b>, Pump B as "
         "<b>Sampling Out</b> and the sampling pump (Pump N) as <b>Nutrient</b>. The pump-runs chart "
         "on the Sensor History tab is now titled Sampling pumps. Firmware, wiring and the MQTT keys "
@@ -465,8 +470,11 @@ def how_it_works():
             "and pH 5.5–6.5.")]
     s += bullets([
         "<b>Auto mode</b> (on at boot): Pump A and Pump B (relay 1) run together while EC or pH is "
-        "outside the target, and stop when both are inside. They start again if either drifts out. "
-        f"{c('ec_low')} counts as under target.",
+        "outside the target, and stop when both are inside. They start again only when EC is more than "
+        "0.05 mS/cm or pH more than 0.1 outside the target, and every change needs 3 readings in a row "
+        f"(6 s), so noise at the edge cannot click the relays. A single {c('ec_low')} drop to 0 is "
+        "replaced by the last good EC for 20 s; only a longer drop counts as under target. A bad pH or "
+        "EC reading turns them off at once.",
         f"<b>Sampling pump</b> (relay 2 IN1): runs all the time to move water past the sensors. It "
         f"is not affected by EC/pH. {c('sampleoff')} stops it (e.g. for maintenance), "
         f"{c('sampleon')} starts it again.",
