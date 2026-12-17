@@ -138,23 +138,21 @@ uint8_t cmdLen = 0;
 // EC is read on 11 dB, the same range as pH. analogReadMilliVolts() converts with a calibration
 // made once for the global attenuation (11 dB by default), so reading this pin on 0 dB gave
 // millivolts about 3x too high (1413 uS/cm buffer showed ~680 mV instead of ~230 mV).
+// Below the ADC floor only when MOST samples read 0. It used to be judged on ONE quick sample:
+// at ~170 mV, noise pushed that one sample to 0 in ~1 of 3 readings and the whole reading was
+// thrown away as ec_low ("< 0.6" on the dashboard), although the 30-sample average was fine.
 float readEcVoltage()
 {
-  analogRead(EC_PIN);
-  int raw = analogRead(EC_PIN);
-
-  if (raw == 0) {                                // below ESP32 ADC floor
-    ecBelowRange = true;
-    return 0;
-  }
-  ecBelowRange = false;
-
+  analogRead(EC_PIN);                            // settle the ADC on this pin
   uint32_t sum = 0;
+  int zeros = 0;
   for (int i = 0; i < EC_SAMPLES; i++) {
+    if (analogRead(EC_PIN) == 0) zeros++;
     sum += analogReadMilliVolts(EC_PIN);
     delay(2);
   }
-  return sum / (float)EC_SAMPLES;
+  ecBelowRange = zeros > EC_SAMPLES * 2 / 3;     // really below the floor
+  return ecBelowRange ? 0 : sum / (float)EC_SAMPLES;
 }
 
 // ---------- EC conversion and calibration ----------

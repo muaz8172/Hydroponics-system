@@ -682,7 +682,7 @@ function onSensors(raw) {
       t.mark.hidden = true;
       setFlag(t, "", "", s.key === "level_pct" ? "No echo: check sensor" : "No reading");
     } else if (s.key === "ec" && d.ec_low) {
-      t.value.firstChild.nodeValue = "< 0.6";
+      t.value.firstChild.nodeValue = "Low";
       t.mark.hidden = true;
       setFlag(t, "", "Floor", "Below sensor floor");
     } else {
