@@ -18,8 +18,8 @@ from reportlab.platypus import (Flowable, KeepTogether, PageBreak, Paragraph, Si
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(os.path.dirname(HERE), "pdf", "Hydro_System_Guide.pdf")
-VERSION = "9"
-DATE = "16 December 2026"
+VERSION = "10"
+DATE = "22 December 2026"
 MODEL_DATE = "29 September 2026"   # last stage-model retrain
 
 FONTS = "/usr/share/fonts/truetype/dejavu"
@@ -291,8 +291,7 @@ def cover():
          P("Lettuce hydroponic system: how it works, what has been built, and how to run it",
            subtitle),
          P("Raspberry Pi 5 · ESP32 · Sipeed MaixCAM · MQTT · Python", meta),
-         P(f"Version {VERSION} · Status as of {DATE} · Repository: github.com/muaz8172/hydro "
-           "(private)", meta), Spacer(1, 12)]
+         P(f"Version {VERSION} · Status as of {DATE} · Repository: github.com/muaz8172/Hydroponics-system", meta), Spacer(1, 12)]
     s += table([["Contents", ""],
                 ["1. System overview", "What each part does and how data flows"],
                 ["2. Hardware and wiring", "Pins, dividers, the two 2-channel relays, camera link"],
@@ -306,69 +305,24 @@ def cover():
     s += [Spacer(1, 8)]
     s += callout(
         f"<b>What's new in version {VERSION}</b><br/>"
-        f"• <b>New pH command {c('phset')}:</b> {c('phset <mV> <pH> [slope]')} makes a given millivolt "
-        f"value read as the pH you name, without a buffer (slope in mV/pH, kept from the current "
-        f"calibration if left out). Used on 16 December: {c('phset 3810 6.0 144')}, so the tank's "
-        f"3810 mV reads pH 6.0, the center of the 5.5–6.5 target. Needs the firmware re-flashed.<br/>"
-        "• <b>Steadier EC/pH pump control:</b> Pump A/B no longer switch on for 2 s each time EC "
-        "drops to 0 for one reading (10–16 % of readings near 1.2–1.4 mS/cm), and every start or stop "
-        "needs 3 readings in a row. In a simulation with logged noise, switching on target fell from about 340 to 0 per hour. "
-        "Needs the firmware re-flashed.<br/>"
-        "• <b>EC dropouts fixed:</b> \"below the sensor floor\" (ec_low, shown as < 0.6) was decided on one "
-        "quick ADC sample, so at ~170 mV about 1 reading in 3 was thrown away. It now needs most of the "
-        "30 samples to read 0; the dashboard shows Low for a real floor reading.<br/>"
-        "• <b>ESP32 crash fixed:</b> the ESP32 reset itself 4 times on 16 December (Guru Meditation: "
-        "Interrupt wdt timeout on CPU1). The Adafruit DHT library kept interrupts off for up to ~240 ms per "
-        "pulse when the DHT22 did not answer. The firmware now reads the DHT22 itself with hard timeouts "
-        "(at most ~8 ms), so a silent DHT22 only gives a missing temperature.<br/>"
-        "• <b>All pumps off on target (HOLD):</b> in auto, once EC and pH read on target (3 readings, "
-        "taken while the Nutrient pump runs) all three pumps go off; the dashboard mode shows Hold · "
-        "target reached. With the Nutrient pump off the pH probe reads about 1 pH lower (pump "
-        "current/ground), so those readings are not used: every 5 min the Nutrient pump runs, readings "
-        "count after 20 s, and off target starts Sampling In/Out until fixed. Firmware field "
-        f"{c('ph_valid')} marks pH readings taken with the pump running; the dashboard still shows the live "
-        f"pH all the time. {c('pumpauto')} checks at once.<br/>"
-        "• Version 8: <b>New pump names on the dashboard:</b> Pump A is shown as <b>Sampling In</b>, Pump B as "
-        "<b>Sampling Out</b> and the sampling pump (Pump N) as <b>Nutrient</b>. The pump-runs chart "
-        "on the Sensor History tab is now titled Sampling pumps. Firmware, wiring and the MQTT keys "
-        f"({c('pump_a')}, {c('pump_b')}, {c('pump_sample')}) are unchanged.<br/>"
-        "• Version 7: <b>Dashboard on the HDMI monitor:</b> the Pi now boots straight into the dashboard, "
-        "full screen in Firefox kiosk mode, with no keyboard or mouse needed. The screen never "
-        f"blanks or locks, and Firefox reopens by itself if it closes. Control it over SSH with "
-        f"{c('hydro-kiosk reload|off|on')}. See section 5.5.<br/>"
-        "• Version 6: <b>Steadier sensor readings (gap filling):</b> the DHT22 is read every 4 s, corrupt "
-        "jumps (e.g. a reading of exactly half the real value) are dropped, and the last good "
-        "temperature, humidity and water level are held for 20 s instead of going blank. "
-        "Ultrasonic ghost echoes are ignored and Tank LOW needs 3 low readings in a row, so one "
-        "bad echo no longer stops the pumps. Verified on the ESP32 on 15 Oct. See section 3.2.<br/>"
-        "• <b>pH</b> is now slope × V + offset from the pH 7 / pH 4 calibration, and <b>EC</b> "
-        "calibration accepts this probe's buffer readings. The Air Temperature tile reads Cold / "
-        "Stable / Hot.<br/>"
-        "• Version 5: <b>New ESP32 pin layout:</b> Pump In (Pump A) D18, Pump Out (Pump B) D19, "
-        "Pump N (sampling pump) D21, DHT22 D4, EC D32, pH D33 (both ADC1), HC-SR04 TRIG D16 / "
-        "ECHO D17 (via its divider). No strapping or flash pins are used. Pump logic, commands "
-        "and JSON fields are the same. Rewire before re-flashing.<br/>"
-        "• Version 4: <b>Minimalist dashboard</b> titled Hydroponic System Monitoring, with tabs Live "
-        "Monitoring, Sensor History and Calibration, and DM Sans + Fraunces fonts (stored "
-        "offline). The camera frame is square and shows the same centre crop the stage model "
-        "sees (the dataset is 224×224). Sensor tiles show a green dot or a short tag (LOW, "
-        "HIGH, DRIFT); raw values move to hover tooltips. New Plant vision card (canopy with "
-        "change vs yesterday, yellowing, green index) and an animated water tank driven by the "
-        "ultrasonic level sensor. Sensor History has area charts with value tags, time-in-target rings, pump and "
-        "water-level bars, and a paged table. See section 3.6.<br/>"
-        "• <b>Pump start delay:</b> after every ESP32 boot (Pi reboot or USB replug) the "
-        "sampling pump waits 30 s and Pump A/B wait 60 s before auto control turns them on. "
-        "See section 3.2.<br/>"
-        f"• Version 3: <b>New plant dataset:</b> {M['photos']} lettuce photos, balanced across the three "
-        f"stages (seedling {M['per_stage'][0]}, vegetative {M['per_stage'][1]}, matured "
-        f"{M['per_stage'][2]}), all resized to 224×224 for training. Before: 41 photos with only "
-        "6 vegetative.<br/>"
-        f"• <b>Growth-stage model retrained</b> ({c('backend/models/stage.onnx')}): "
-        f"{M['acc']} test accuracy, vegetative recall {M['recall'][1]} "
-        "(target raised from 50 % to 70 %). See section 3.5.<br/>"
-        "• Version 2 changes are still in place: two 2-channel relays (section 2.1), air "
-        f"temperature target 25–36 °C ({c('temp_ok')}), the three dashboard tabs, and "
-        f"the {c('frontend/')}, {c('backend/')}, {c('firmware/')} layout.")
+        "• <b>Calibration changed on 22 December</b> (section 6.1, and "
+        f"{c('docs/calibration-log.md')}): pH set with {c('phset 3983 6')} (V7 3839 mV, V4 4271 mV, "
+        "slope 144 mV/pH). EC low-range K forced from 1.330 to 0.85 by running "
+        f"{c('calec')} in tank water, not the 1413 buffer, so EC is <b>not a true measurement</b> "
+        "until a buffer calibration is done.<br/>"
+        "• <b>HOLD now re-checks itself:</b> every 5 min the Nutrient pump runs, readings count after "
+        f"20 s, and off target restarts Sampling In/Out. New JSON/CSV fields {c('pump_hold')} and "
+        f"{c('ph_valid')} (sections 3.1–3.3).<br/>"
+        "• <b>Own DHT22 reader</b> with hard timeouts: the library had crashed the ESP32 4 times on 16 "
+        f"December. {c('ec_low')} now needs most of the 30 samples at 0 (it dropped about 1 reading in 3).<br/>"
+        "• <b>Dashboard:</b> pH/EC bars zoomed (pH 5.0–7.0, EC 0.8–2.2), temperature and humidity bars get "
+        "the same green band and target numbers, live pH always shown.<br/>"
+        "• <b>Known issue added:</b> EC swings by up to about 1.4 mS/cm within seconds while the pumps run "
+        "(section 8).<br/>"
+        "• <b>Earlier versions</b> (full list in section 4): 9 phset and steadier pump control; 8 new "
+        "dashboard pump names; 7 HDMI kiosk; 6 sensor gap filling; 5 safe ESP32 pin layout; 4 "
+        "minimalist dashboard and pump start delay; 3 balanced 88-photo dataset and retrained stage "
+        "model; 2 two 2-channel relays and the frontend/backend/firmware layout.")
     return s + [PageBreak()]
 
 
@@ -461,11 +415,13 @@ def how_it_works():
          P("Every 2 seconds the ESP32 reads all sensors and prints one JSON line over USB:"),
          code('{"temp":28.1,"hum":70.2,"ec":1.45,"ec_low":false,"ph":6.20,"level":9.8,"level_pct":72,\n'
               ' "level_low":false,"ec_mv":237,"po_mv":2650,"dist_cm":10.2,\n'
-              ' "pump_a":true,"pump_b":true,"pump_auto":true,"pump_sample":true,"temp_ok":true}')]
+              ' "pump_a":true,"pump_b":true,"pump_auto":true,"pump_hold":false,"ph_valid":true,\n'
+              ' "pump_sample":true,"temp_ok":true}')]
     s += table([["Field", "Meaning"],
                 ["temp, hum", "Air temperature (°C) and humidity (%) from the DHT22"],
                 ["ec", "Electrical conductivity (mS/cm): how much nutrient is in the water"],
-                ["ec_low", "true = below the ESP32's measuring floor (about 0.6 mS/cm), e.g. plain water"],
+                ["ec_low", "true = below the ESP32's measuring floor (most of the 30 ADC samples read 0), "
+                           "e.g. plain water; the dashboard shows Low"],
                 ["ph", "pH value of the nutrient solution"],
                 ["level, level_pct", "Water height (cm) and tank level (%) from the HC-SR04, after "
                                      "tank calibration"],
@@ -473,6 +429,9 @@ def how_it_works():
                 ["pump_a, pump_b", "Relay 1 IN1 / IN2 state (true = running)"],
                 ["pump_sample", "Relay 2 IN1 state: the sampling pump (true = running)"],
                 ["pump_auto", "true = automatic EC/pH control, false = manual commands"],
+                ["pump_hold", "true = auto mode reached target and turned all pumps off (re-check every 5 min)"],
+                ["ph_valid", "true = pH taken with the Nutrient pump running and settled 20 s (the only "
+                             "readings pump control uses)"],
                 ["temp_ok", "true = air temperature inside 25–36 °C, null = no DHT22 reading. Only "
                             "reported; nothing heats or cools"],
                 ["ec_mv, po_mv, dist_cm", "Raw sensor values, used for calibration and debugging"]],
@@ -512,7 +471,8 @@ def how_it_works():
         f"3 low readings in a row ({c('LOW_CONFIRM')}), so one bad echo cannot stop the pumps."])
     s += table([["Situation", "Pump A + Pump B (relay 1)", "Sampling pump (relay 2)"],
                 ["EC or pH outside target (auto)", "ON", "ON"],
-                ["EC 1.2–1.8 and pH 5.5–6.5 (auto)", "OFF (target reached)", "ON"],
+                ["EC 1.2–1.8 and pH 5.5–6.5, 3 readings (auto)", "OFF (HOLD)", "OFF (HOLD)"],
+                ["HOLD, every 5 min (auto)", "OFF; ON if off target", "ON for the check"],
                 ["pH reading invalid (auto)", "OFF (safety)", "ON"],
                 ["Tank low (calibrated tank)", "OFF, also in manual", "OFF"],
                 [f"{c('sampleoff')} sent", "unchanged", f"OFF until {c('sampleon')}"]],
@@ -524,7 +484,7 @@ def how_it_works():
             "restart) a new file starts:"),
           code("data/logs/log_0007_2026-09-23_07-28-38.csv\n"
                "log_id,row,time,temp,hum,ec,ec_low,ph,level,level_pct,level_low,dist_cm,\n"
-               "ec_mv,po_mv,pump_a,pump_b,pump_auto,pump_sample"),
+               "ec_mv,po_mv,pump_a,pump_b,pump_auto,pump_sample,pump_hold,ph_valid"),
           P(f"True/false values are stored as 1/0 and missing values as empty cells. The files open "
             f"directly in Excel or LibreOffice Calc. {c('temp_ok')} is not a CSV column; it can be "
             f"worked out from {c('temp')}. The {c('data/')} folder is not uploaded to GitHub.")]
@@ -589,7 +549,10 @@ def how_it_works():
                              "size, confidence and Save photo. Right: tiles for pH, EC, Air Temperature "
                              "25–36 °C (blue Cold / Stable / red Hot, Stable turns amber near the edges) "
                              "and humidity with a meter and a green dot or LOW/HIGH/DRIFT tag, plus "
-                             "pump mode + tank state; pump rows; Plant vision (canopy % with change vs "
+                             "pump mode (Auto, Hold · target reached, Manual) + tank state; pump rows "
+                             "(Sampling In = Pump A, Sampling Out = Pump B, Nutrient = sampling pump); "
+                             "pH and EC bars zoomed to 5.0–7.0 and 0.8–2.2 so the green target band fills "
+                             "half, with target numbers under it; Plant vision (canopy % with change vs "
                              "yesterday, yellowing % with Normal under 8 %, green index 0–1); an "
                              "animated water tank filled to the ultrasonic level, with the 20 % "
                              "dry-run line, an OK/LOW tag, water height and distance to the surface. "
@@ -647,6 +610,11 @@ def done():
             ["ESP32 firmware", "Start delay after boot: sampling pump 30 s, Pump A/B auto 60 s", "Done"],
             ["ESP32 firmware", "Gap filling: DHT22 jump reject, 20 s hold for temp/humidity/level, "
                                "ghost echoes ignored, Tank LOW after 3 lows", "Done"],
+            ["ESP32 firmware", "Auto HOLD: all pumps off on target, 5-minute re-check with the Nutrient "
+                               f"pump; {c('pump_hold')} / {c('ph_valid')} fields", "Done"],
+            ["ESP32 firmware", f"Own DHT22 reader (no more crashes); {c('phset')} pH command; steadier "
+                               f"{c('ec_low')}", "Done"],
+            ["Raspberry Pi", "Dashboard full screen on the HDMI monitor at boot (kiosk)", "Done"],
             ["Hardware", "1-channel relay replaced by a second 2-channel relay (sampling pump on "
                          f"relay 2 IN1; IN2 spare); one shared {c('RELAY_ACTIVE_LOW')}", "Done"],
             ["Hardware", "New pin layout: pumps D18 / D19 / D21, DHT22 D4, EC D32, pH D33, "
@@ -675,6 +643,9 @@ def done():
             ["Camera AI", "Label photos from the Hydro camera and add them to the dataset, then "
                           "retrain", "To do"],
             ["Sensors", "DS18B20 water temperature for EC compensation", "To do"],
+            ["Calibration", "Proper EC buffer calibration (1413 and 12.88) to replace the forced K "
+                            "of 22 Dec; check with a handheld EC meter", "To do"],
+            ["Sensors", "Find and reduce EC noise while the pumps run", "To do"],
             ["Safety", "Password/ACL on MQTT; maximum run time for Pumps A/B", "To do"]]
     s = [H1("4. What has been done")]
     s += table(rows, [0.18, 0.67, 0.15],
@@ -733,25 +704,35 @@ def done():
                 ["7094e24 · bbc980e", "Air Temperature tile reads Cold (blue) / Stable / Hot"],
                 ["c6a8947", "Sensor gap filling in the firmware; dashboard greys held values"],
                 ["b993736", "System guide version 6"],
-                ["(this version)", "HDMI dashboard kiosk at boot; system guide version 7"]],
+                ["0e24e17", "HDMI dashboard kiosk at boot; system guide version 7"],
+                ["6373284 · 3bbe502", "Five project PDFs in docs/pdf; short README"],
+                ["1f06eeb", "Dashboard pump names: Sampling In, Sampling Out, Nutrient; guide version 8"],
+                ["986c5c7", f"{c('PUMP_OFF.md')}: commands to turn the pumps off"],
+                ["99a6824 · 67025d9", f"{c('phset')} pH command; system guide version 9"],
+                ["50e28c5", "Steadier pump control: 3-reading confirm, EC dropout hold, bad EC → off"],
+                ["026bbe5 → 05cadf6", "Auto HOLD: all pumps off once EC and pH are on target"],
+                ["c90f401", "Own DHT22 reader with hard timeouts (fixed 4 ESP32 crashes)"],
+                ["f3235da · 3ce8479", "Dashboard bars zoomed with green target bands"],
+                ["ab6ceff · c6086de", "HOLD re-check every 5 min; ph_valid; live pH always shown"],
+                ["26b909d", "ec_low needs most of the 30 samples at 0; dashboard shows Low"],
+                ["8e27b9e", f"{c('docs/calibration-log.md')}: 22 December calibration"],
+                ["(this version)", "System guide version 10"]],
                [0.26, 0.74])
     s += [H2("Current status")]
     status = [["Part", "State"],
-              ["ESP32 + bridge", "Running · log #0117 (15 Oct)"],
-              ["Firmware", "Updated · gap-filling build (c6a8947) flashed and checked on 15 Oct: "
-                           "temperature, humidity and level read on every row, no false Tank LOW"],
+              ["ESP32 + bridge", "Running · log #0157 (22 Dec)"],
+              ["Firmware", "Running · build with HOLD re-check, own DHT22 reader and steadier ec_low"],
               ["Mosquitto", "Running"],
-              ["MaixCAM", "Running · photos reach the Pi; aim the camera at the plants"],
-              ["Stage model", f"Updated {MODEL_DATE} · retrained on {M['photos']} photos; restart "
-                              f"{c('hydro-vision')} to load it"],
+              ["MaixCAM", "Running (online) · reports \"No plant in view\": aim the camera at the plants"],
+              ["Stage model", f"Unchanged since {MODEL_DATE} · {M['photos']} photos"],
               ["vision.py / dashboard", "Running · services enabled, start at every boot"],
-              ["HDMI monitor", "Updated · dashboard full screen at boot (1920×1080), checked "
-                               "on 15 Oct: live data connected, screen never blanks"],
-              ["Air temp / humidity", "OK · 23.5 °C, 56 % on 15 Oct (below the 25–36 °C band: Cold)"],
-              ["pH probe", "OK · 6.2–6.3 and steady on 15 Oct"],
-              ["Water level", "OK · 30 % (distance 15.9 cm) and steady on 15 Oct"],
-              ["EC", f"Check · 0.0 with {c('ec_low')} on 15 Oct while the sampling pump was off; "
-                     f"re-check with {c('sampleon')}. Pumps A/B dose nonstop while it reads this"]]
+              ["Air temp / humidity", "OK · 25.4 °C, 58 % on 22 Dec (inside 25–36 °C: Stable)"],
+              ["Water level", "OK · 98–100 % (distance about 9 cm) on 22 Dec"],
+              ["Pumps", "AUTO HOLD on 22 Dec: all pumps off, target reached"],
+              ["pH probe", "Updated · 5.7–6.0 on 22 Dec after phset 3983 6"],
+              ["EC", "Check · reads 1.1–1.4 on 22 Dec, but only because K was forced to 0.85 in tank "
+                     "water (it read 2–3 before). Not a true value until a buffer calibration"],
+              ["Pi storage", "Check · SD card 85 % full (4.3 GB free) on 22 Dec"]]
     s += table(status, [0.26, 0.74],
                shade={i: ("blue" if r[1].startswith("Updated") else "amber")
                       for i, r in enumerate(status)
@@ -870,10 +851,11 @@ def calibration():
                        f"{c('enterec')} → 12.88 mS/cm buffer → {c('calec')} → {c('exitec')}. Each save "
                        f"prints \"EC K values written to flash\". With nothing saved, the firmware uses a built-in "
                        f"1413 K of 0.79 (measured 285 mV at 23.5 °C); {c('status')} shows the K in use",
-                 "~230 mV in 1413 (148–311 accepted), ~2100 mV in 12.88 (1476–2755); K 0.5–1.5"],
+                 "~285 mV in 1413 (148–312 accepted), ~1330 mV in 12.88 on this probe (984–2755 "
+                 "accepted); K 0.5–2.0. Built-in K: 0.79 low, 1.55 high"],
                 ["pH", f"Probe in pH 7 buffer, wait 1–2 min → {c('ph7')} → rinse → pH 4 buffer, "
-                       f"wait → {c('ph4')} ({c('phreset')} = defaults). Without buffers: {c('phset <mV> <pH> [slope]')}, "
-                       f"e.g. {c('phset 3853 6.0 144')} makes 3853 mV read pH 6.0",
+                       f"wait → {c('ph4')} ({c('phreset')} = defaults). Without buffers: {c('phset &lt;mV&gt; &lt;pH&gt; [slope]')}, "
+                       f"e.g. {c('phset 3983 6')} makes 3983 mV read pH 6.0, slope kept",
                  "Slope about 144 mV/pH (this probe)"],
                 ["Tank level", f"Tank empty → {c('tankempty')} → fill to MAX → {c('tankfull')} "
                                f"({c('tankreset')} = defaults)",
@@ -883,7 +865,20 @@ def calibration():
             f"calibrated. Before the first pH calibration, zero the module: short the BNC and turn "
             f"the left potentiometer until {c('po_mv')} ≈ 2500. After use, rinse the pH probe and "
             "put the cap back on with its storage solution; the glass bulb must never dry out.",
-            small), H2("Lettuce target ranges")]
+            small), H2("6.1 Stored calibration (22 December 2026)")]
+    s += table([["Sensor", "Stored values", "How it was set"],
+                ["pH", "V7 = 3839 mV, V4 = 4271 mV, slope 144 mV/pH; pH = -6.94 × V + 33.66",
+                 f"{c('phset 3983 6')}: one point, exact near pH 6"],
+                ["EC", "Klow = 0.85 (was 1.330), Khigh = 1.508",
+                 f"{c('enterec')} → {c('calec')} → {c('exitec')} in tank water, not the buffer"],
+                ["Tank", f"empty 18.7 cm, full 9.5 cm", f"{c('tankempty')} / {c('tankfull')}"]],
+               [0.12, 0.5, 0.38])
+    s += callout("<b>EC is forced, not measured.</b> On 22 December EC read 2–3 mS/cm and the pumps ran "
+                 "nonstop. K was set so the tank water reads 1.413 mS/cm, and the pumps went to HOLD. "
+                 "The real EC was not checked. Do a buffer calibration (1413, then 12.88) and check "
+                 "with a handheld meter. There is no command to type a K value back; the old Klow was "
+                 f"1.330. Full record: {c('docs/calibration-log.md')}.", "amber")
+    s += [H2("Lettuce target ranges")]
     s += table([["Parameter", "Target", "Set in"],
                 ["EC", "1.2–1.8 mS/cm (seedlings 0.5–1.0)", f"{c('EC_MIN')} / {c('EC_MAX')}: pumps act on it"],
                 ["pH", "5.5–6.5", f"{c('PH_MIN')} / {c('PH_MAX')}: pumps act on it"],
@@ -912,7 +907,14 @@ def calibration():
                                            "have passed since the ESP32 started"],
                 ["pH stuck (e.g. 19.71)", "Probe/BNC disconnected or not calibrated; check wiring, "
                                           "then calibrate"],
-                [f"{c('ec_low: true')}", "Solution below about 0.6 mS/cm (normal for plain water)"],
+                [f"{c('ec_low: true')}", "Most EC samples read 0: solution below the floor (normal for "
+                                         "plain water) or the probe is out of the water"],
+                ["EC jumps by 0.5–1.4 within seconds", "Seen while the pumps run (22 Dec). Likely pump "
+                 "current/ground or bubbles on the probe. Compare with the pumps off; keep the EC and pH "
+                 "probes apart and the EC probe out of the pump flow"],
+                ["Pumps never reach HOLD", "Auto needs 3 on-target readings in a row. Check "
+                 f"{c('ec')} and {c('ph')} against the targets and the noise above; {c('status')} shows "
+                 "the stored calibration"],
                 ["Water level empty", "HC-SR04 gets no echo: check wiring, the ECHO divider, and "
                                       "that it faces the water"],
                 [f"{c('temp_ok: null')}", "No DHT22 reading: check the DHT22 wiring (DATA on D4) and pull-up resistor. "
@@ -959,6 +961,14 @@ def next_steps():
         "official 5 A one, so the ESP32 and MaixCAM share limited USB power. No under-voltage "
         f"was seen on 15 Oct. The desktop warning is now off (section 5.5), so check "
         f"{c('dmesg | grep -i voltage')} if devices disconnect, or use the official 27 W supply.",
+        "<b>EC calibration is forced</b> (section 6.1). Until a buffer calibration is done, pump "
+        "control acts on an EC value that may be wrong.",
+        "<b>EC noise while the pumps run.</b> Swings of up to about 1.4 mS/cm can turn the pumps back "
+        "on at a 5-minute check. Find the cause (grounding, pump current, bubbles), or average EC over "
+        "a longer time in the firmware.",
+        "<b>pH offset is high.</b> pH 7 sits at about 3839 mV and pH 4 at 4271 mV, close to the "
+        "4600 mV ADC warning. Turn the module's offset pot toward about 2500 mV in pH 7, then do "
+        f"{c('ph7')} / {c('ph4')}.",
         "<b>Relay wiring.</b> Keep relay contacts and any mains wiring in a closed box away from "
         "water."])
     s += [H2("Roadmap")]
@@ -969,7 +979,8 @@ def next_steps():
         f"Add labelled photos from the Hydro camera ({c('data/vision/')}) to the growth-stage "
         "dataset and retrain, so the model learns the real rack view, not only internet photos.",
         "DS18B20 water temperature for EC temperature compensation.",
-        "RTC battery for correct offline time."])
+        "RTC battery for correct offline time.",
+        "Free space on the SD card (85 % full on 22 December)."])
     return s
 
 
